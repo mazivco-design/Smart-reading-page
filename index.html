@@ -680,8 +680,16 @@ let userStories=loadStories();
   try{ if(userStories.some(s=>{ if(JSON.stringify(s).length<SHARD_MIN||(s.episodes||[]).length<2) return false;
     try{ const m=JSON.parse(localStorage.getItem(STK+s.id)||'null'); return !(m&&m.sh); }catch(e){ return true; } })) saveStories(); }catch(e){}
 })();
-const APP_VER='2026-12-09 ג';   // shown at the bottom of the library, to tell which version a device is running
-function showVer(){ const t=document.getElementById('verTag'); if(!t) return; let eps=0, keys=0; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||''; if(k.startsWith(EPK)) eps++; if(k.startsWith(STK)) keys++; } }catch(e){} t.textContent='גרסה '+APP_VER+' · סיפורים שלי: '+userStories.length+' (מפתחות '+keys+', פרקים בחלוקה '+eps+')'; }
+const APP_VER='2026-12-09 ד';   // shown at the bottom of the library, to tell which version a device is running
+let cloudInfo='';
+(function(){ // diagnostics only: what does the cloud hold for this app?
+  const go=()=>{ try{ const Z=window.ZSync; if(!Z||!Z.watchItems||go.done) return; go.done=true;
+    Z.onUser(u=>{ if(!u){ cloudInfo=' · ענן: לא מחובר'; showVer(); return; }
+      Z.watchItems('smart-reading-page',items=>{ const ids=Object.keys(items); const st=ids.filter(i=>decodeURIComponent(i.slice(2)).startsWith(STK)); const big=st.map(i=>Math.round((items[i]||'').length/1000)+'K');
+        cloudInfo=' · ענן: '+ids.length+' מפתחות, סיפורים בענן '+st.length+(big.length?' ('+big.join(',')+')':''); showVer(); }); }); }catch(e){ cloudInfo=' · ענן: שגיאה'; } };
+  window.addEventListener('zsync-ready',go); go();
+})();
+function showVer(){ const t=document.getElementById('verTag'); if(!t) return; let eps=0, keys=0; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||''; if(k.startsWith(EPK)) eps++; if(k.startsWith(STK)) keys++; } }catch(e){} t.textContent='גרסה '+APP_VER+' · סיפורים שלי: '+userStories.length+' (מפתחות '+keys+', פרקים בחלוקה '+eps+')'+cloudInfo; }
 (function(){ let ch=false; userStories.forEach(s=>(s.episodes||[]).forEach(e=>{ if((e.paras||[]).some(p=>stripBidi(p)!==p)){ e.paras=e.paras.map(stripBidi); ch=true; } if((e.paras||[]).some(p=>p.split(/\s+/).length>100)){ e.paras=e.paras.flatMap(p=>splitLongPara(p)); ch=true; } })); if(ch) saveStories(); })();
 if((LS.get('srp-stories',[])||[]).length) saveStories();   // move old single-key storage to per-story keys
 let flags=LS.get('srp-flags',[]);   // words marked as a mistake in the text: {s,e,p,i,word,sentence,note,t}
