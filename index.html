@@ -675,12 +675,19 @@ function saveStories(){
   // never prune unknown story keys here: a stale tab/device would delete stories added elsewhere (and the sync would spread the deletion)
   LS.set('srp-stories',[]);
 }
+(function(){ // one-time repair of the sync bookkeeping: if the sync "remembers" a story this device no longer has, it thinks the story was deleted here on purpose and never brings it back
+  try{ if(localStorage.getItem('basefix1-local')) return; localStorage.setItem('basefix1-local','1');
+    const bk='__lssync_base_smart-reading-page'; const base=JSON.parse(localStorage.getItem(bk)||'null'); if(!base) return; let ch=false;
+    Object.keys(base).forEach(id=>{ let k=''; try{ k=decodeURIComponent(id.slice(2)); }catch(e){ return; }
+      if((k.startsWith(STK)||k.startsWith(EPK))&&localStorage.getItem(k)===null){ delete base[id]; ch=true; } });
+    if(ch) localStorage.setItem(bk,JSON.stringify(base)); }catch(e){}
+})();
 let userStories=loadStories();
 (function(){ // a big story that is still stored as one huge key (too big for the cloud sync) is moved to the one-chapter-per-key form right away
   try{ if(userStories.some(s=>{ if(JSON.stringify(s).length<SHARD_MIN||(s.episodes||[]).length<2) return false;
     try{ const m=JSON.parse(localStorage.getItem(STK+s.id)||'null'); return !(m&&m.sh); }catch(e){ return true; } })) saveStories(); }catch(e){}
 })();
-const APP_VER='2026-12-09 ד';   // shown at the bottom of the library, to tell which version a device is running
+const APP_VER='2026-12-09 ה';   // shown at the bottom of the library, to tell which version a device is running
 let cloudInfo='';
 (function(){ // diagnostics only: what does the cloud hold for this app?
   const go=()=>{ try{ const Z=window.ZSync; if(!Z||!Z.watchItems||go.done) return; go.done=true;
