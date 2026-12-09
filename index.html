@@ -646,17 +646,31 @@ function splitLongPara(p,max){
     if(cur.join(' ').split(/\s+/).length+w.length>max) flush(); cur.push(s); });
   flush(); return out;
 }
-const STK='srp-st-';
-function loadStories(){ // each uploaded story lives in its own key so that big books still sync to the cloud
+const STK='srp-st-', EPK='srp-ep-';
+const SHARD_MIN=600000;   // stories bigger than this are stored one chapter per key (the cloud sync skips any single item over 1,000,000 characters)
+function loadStories(){ // each uploaded story lives in its own key; big books are split into one key per chapter
   const m=new Map(); let legacy=LS.get('srp-stories',[]); if(!Array.isArray(legacy)) legacy=[];
   legacy.forEach(s=>{ if(s&&s.id) m.set(s.id,s); });
   try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i);
-    if(k&&k.startsWith(STK)){ try{ const s=JSON.parse(localStorage.getItem(k)); if(s&&s.id) m.set(s.id,s); }catch(e){} } } }catch(e){}
+    if(k&&k.startsWith(STK)){ try{ const s=JSON.parse(localStorage.getItem(k)); if(!(s&&s.id)) continue;
+      if(s.sh){ // sharded: rebuild the chapters; if some are not here yet (still syncing) skip the story for now, never half-load it
+        const eps=[]; let ok=true;
+        for(let j=0;j<s.sh;j++){ const raw=localStorage.getItem(EPK+s.id+'-'+j); if(!raw){ ok=false; break; } try{ eps.push(JSON.parse(raw)); }catch(e){ ok=false; break; } }
+        if(!ok) continue; s.episodes=eps; }
+      m.set(s.id,s); }catch(e){} } } }catch(e){}
   return [...m.values()];
 }
 function saveStories(){
-  const keep=new Set(userStories.map(s=>STK+s.id));
-  userStories.forEach(s=>LS.set(STK+s.id,s));
+  userStories.forEach(s=>{
+    const full=JSON.stringify(s); const eps=s.episodes||[];
+    if(full.length<SHARD_MIN||eps.length<2){ LS.set(STK+s.id,s); return; }
+    // big story: write every chapter first and check it was really stored, only then write the small index that points to them
+    let ok=true;
+    for(let j=0;j<eps.length&&ok;j++){ const str=JSON.stringify(eps[j]); try{ localStorage.setItem(EPK+s.id+'-'+j,str); ok=localStorage.getItem(EPK+s.id+'-'+j)===str; }catch(e){ ok=false; } }
+    if(!ok){ console.warn('could not store story in parts, keeping it as it was'); return; }
+    const meta=Object.assign({},s,{episodes:[],sh:eps.length}); LS.set(STK+s.id,meta);
+    for(let j=eps.length;j<eps.length+50;j++){ const k=EPK+s.id+'-'+j; if(localStorage.getItem(k)===null) break; try{ localStorage.removeItem(k); }catch(e){} }
+  });
   // never prune unknown story keys here: a stale tab/device would delete stories added elsewhere (and the sync would spread the deletion)
   LS.set('srp-stories',[]);
 }
@@ -1103,7 +1117,7 @@ function renderLibrary(){
       b.appendChild(ua);
       const d=document.createElement('span'); d.className='del'; d.textContent='מחק'; d.setAttribute('role','button');
       d.onclick=ev=>{ ev.stopPropagation(); armButton(d,'למחוק? לחץ שוב',()=>{
-        userStories=userStories.filter(x=>x.id!==s.id); delete progress[s.id]; try{ localStorage.removeItem(STK+s.id); }catch(e){}
+        userStories=userStories.filter(x=>x.id!==s.id); delete progress[s.id]; try{ localStorage.removeItem(STK+s.id); for(let j=0;j<5000;j++){ const k=EPK+s.id+'-'+j; if(localStorage.getItem(k)===null) break; localStorage.removeItem(k); } }catch(e){}
         saveStories(); LS.set('srp-progress',progress); renderLibrary(); toast('הסיפור נמחק'); }); };
       b.appendChild(d);
     }
