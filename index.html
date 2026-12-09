@@ -353,6 +353,7 @@ footer.ctl{display:flex;flex-direction:column;align-items:center;gap:10px;paddin
       <input type="file" id="restoreFile" accept=".json,application/json" hidden>
       <input type="file" id="coverFile" accept="image/*" hidden>
     </div>
+    <div id="verTag" style="margin:14px 0 4px;text-align:center;font-size:12px;opacity:.6"></div>
   </div>
 </section>
 
@@ -675,6 +676,8 @@ function saveStories(){
   LS.set('srp-stories',[]);
 }
 let userStories=loadStories();
+const APP_VER='2026-12-09 ב';   // shown at the bottom of the library, to tell which version a device is running
+function showVer(){ const t=document.getElementById('verTag'); if(!t) return; let eps=0, keys=0; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i)||''; if(k.startsWith(EPK)) eps++; if(k.startsWith(STK)) keys++; } }catch(e){} t.textContent='גרסה '+APP_VER+' · סיפורים שלי: '+userStories.length+' (מפתחות '+keys+', פרקים בחלוקה '+eps+')'; }
 (function(){ let ch=false; userStories.forEach(s=>(s.episodes||[]).forEach(e=>{ if((e.paras||[]).some(p=>stripBidi(p)!==p)){ e.paras=e.paras.map(stripBidi); ch=true; } if((e.paras||[]).some(p=>p.split(/\s+/).length>100)){ e.paras=e.paras.flatMap(p=>splitLongPara(p)); ch=true; } })); if(ch) saveStories(); })();
 if((LS.get('srp-stories',[])||[]).length) saveStories();   // move old single-key storage to per-story keys
 let flags=LS.get('srp-flags',[]);   // words marked as a mistake in the text: {s,e,p,i,word,sentence,note,t}
@@ -1048,7 +1051,7 @@ function moveBook(s){
   if(t) s.g=t; else delete s.g;
   saveStories(); if(typeof libFolder==='string'&&!userStories.some(u=>u.g===libFolder.slice(2))) libFolder=false; renderLibrary();
 }
-function renderLibrary(){
+function renderLibrary(){ try{ showVer(); }catch(e){}
   stopRec(); badges();
   const g=$('storyGrid'); g.innerHTML=''; g.classList.toggle('fold',!!libFolder);
   const all=allStories(), ninj=all.filter(isNinj);
