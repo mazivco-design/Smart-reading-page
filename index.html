@@ -68,6 +68,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .box select{width:100%;font-size:18px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);margin-bottom:10px}
 .story .cover{margin:-20px -20px 6px;height:110px;border-radius:18px 18px 0 0;overflow:hidden;background:#223}
 .story .cover svg,.story .cover img{width:100%;height:100%;display:block;object-fit:cover}
+.btn.on{background:var(--accent);color:#fff}
+#storyGrid .libedit{align-self:center;justify-self:start}
 .story .uact{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .story .uact span{background:rgba(255,255,255,.12);border-radius:12px;padding:6px 10px;font-size:14px;font-weight:600}
 .fold .story .uact span{padding:3px 7px;font-size:12px}
@@ -687,7 +689,7 @@ let userStories=loadStories();
   try{ if(userStories.some(s=>{ if(JSON.stringify(s).length<SHARD_MIN||(s.episodes||[]).length<2) return false;
     try{ const m=JSON.parse(localStorage.getItem(STK+s.id)||'null'); return !(m&&m.sh); }catch(e){ return true; } })) saveStories(); }catch(e){}
 })();
-const APP_VER='2026-12-09 ז';   // shown at the bottom of the library, to tell which version a device is running
+const APP_VER='2026-12-11 א';   // shown at the bottom of the library, to tell which version a device is running
 let cloudInfo='';
 (function(){ // diagnostics only: what does the cloud hold for this app?
   const go=()=>{ try{ const Z=window.ZSync; if(!Z||!Z.watchItems||go.done) return; go.done=true;
@@ -1075,6 +1077,10 @@ function moveBook(s){
   if(t) s.g=t; else delete s.g;
   saveStories(); if(typeof libFolder==='string'&&!userStories.some(u=>u.g===libFolder.slice(2))) libFolder=false; renderLibrary();
 }
+let libEdit=false;   // the small rename / move / picture / delete buttons show only in edit mode, so a child sees a clean library
+function editToggle(){ const t=document.createElement('button'); t.className='btn'+(libEdit?' on':''); t.textContent=libEdit?'✓ סיום עריכה':'✏️ עריכה';
+  t.onclick=()=>{ libEdit=!libEdit; renderLibrary(); }; return t; }
+function outOfFolder(s){ delete s.g; saveStories(); if(typeof libFolder==='string'&&!userStories.some(u=>u.g===libFolder.slice(2))) libFolder=false; renderLibrary(); toast('הספר הוצא מהתיקייה'); }
 function renderLibrary(){ try{ showVer(); }catch(e){}
   stopRec(); badges();
   const g=$('storyGrid'); g.innerHTML=''; g.classList.toggle('fold',!!libFolder);
@@ -1088,7 +1094,7 @@ function renderLibrary(){ try{ showVer(); }catch(e){}
     if(typeof libFolder==='string'){ const gn=libFolder.slice(2);
       const r1=document.createElement('button'); r1.className='btn'; r1.textContent='✏️ שם'; r1.onclick=()=>renameGroup(gn);
       const r2=document.createElement('button'); r2.className='btn'; r2.textContent='🖼 תמונה'; r2.onclick=()=>pickCover('g:'+gn);
-      hd.appendChild(r1); hd.appendChild(r2); }
+      if(libEdit){ hd.appendChild(r1); hd.appendChild(r2); } hd.appendChild(editToggle()); }
     g.appendChild(hd);
   } else if(ninj.length){
     const f=document.createElement('button'); f.className='story folder';
@@ -1106,9 +1112,9 @@ function renderLibrary(){ try{ showVer(); }catch(e){}
       f.querySelector('h3').textContent=gn;
       f.querySelector('p').textContent=books.length+(books.length===1?' ספר':' ספרים');
       if(covers['g:'+gn]){ const cv=document.createElement('div'); cv.className='cover'; const im=document.createElement('img'); im.src=covers['g:'+gn]; im.alt=''; cv.appendChild(im); f.prepend(cv); }
-      const ua=document.createElement('div'); ua.className='uact';
+      if(libEdit){ const ua=document.createElement('div'); ua.className='uact';
       ua.appendChild(actSpan('✏️ שם',()=>renameGroup(gn))); ua.appendChild(actSpan('🖼 תמונה',()=>pickCover('g:'+gn)));
-      f.appendChild(ua);
+      f.appendChild(ua); }
       f.onclick=()=>{ libFolder='g:'+gn; renderLibrary(); window.scrollTo(0,0); const sc=document.querySelector('#libScreen .scroll'); if(sc) sc.scrollTop=0; };
       g.appendChild(f);
     });
@@ -1128,7 +1134,7 @@ function renderLibrary(){ try{ showVer(); }catch(e){}
       if(covers[s.id]){ const rs=document.createElement('span'); rs.setAttribute('role','button'); rs.textContent='↺';
         rs.onclick=ev=>{ ev.stopPropagation(); armButton(rs,'לחזור לאיור?',()=>{ delete covers[s.id]; LS.set('srp-covers',covers); renderLibrary(); }); };
         pb.appendChild(rs); }
-      b.appendChild(pb);
+      if(libEdit||BUILTIN.includes(s)) b.appendChild(pb);
     }
     const ttl=libFolder===true?s.title.replace(/^נינג'גו\s*[–-]\s*/,''):s.title;
     b.querySelector('h3').textContent=ttl;
@@ -1138,9 +1144,12 @@ function renderLibrary(){ try{ showVer(); }catch(e){}
     if(sl){ b.classList.add('locked'); b.querySelector('h3').textContent='🔒 '+ttl;
       b.onclick=()=>toast(stopIx()!=null?'העונה הזאת עוד נעולה':'קודם מסיימים לקרוא את כל הפרקים והחידונים של '+sl.title); }
     else b.onclick=()=>openStory(s.id);
-    if(!BUILTIN.includes(s)){
+    if(!BUILTIN.includes(s)&&libEdit){
       const ua=document.createElement('div'); ua.className='uact';
-      ua.appendChild(actSpan('✏️ שם',()=>renameBook(s))); ua.appendChild(actSpan('📁 סיפור',()=>moveBook(s))); ua.appendChild(actSpan('🖼 תמונה',()=>pickCover(s.id)));
+      ua.appendChild(actSpan('✏️ שם',()=>renameBook(s)));
+      if(s.g){ ua.appendChild(actSpan('↩ הוצא מהתיקייה',()=>outOfFolder(s))); ua.appendChild(actSpan('📁 העבר לסיפור אחר',()=>moveBook(s))); }
+      else ua.appendChild(actSpan('📁 הכנס לתיקייה',()=>moveBook(s)));
+      ua.appendChild(actSpan('🖼 תמונה',()=>pickCover(s.id)));
       b.appendChild(ua);
       const d=document.createElement('span'); d.className='del'; d.textContent='מחק'; d.setAttribute('role','button');
       d.onclick=ev=>{ ev.stopPropagation(); armButton(d,'למחוק? לחץ שוב',()=>{
@@ -1153,6 +1162,7 @@ function renderLibrary(){ try{ showVer(); }catch(e){}
   if(libFolder!==true){ const add=document.createElement('button'); add.className='story add'; add.textContent='+ הוסף ספר';
   add.onclick=()=>{ $('addErr').textContent=''; if(typeof libFolder==='string') $('addGroup').value=libFolder.slice(2); $('addOverlay').hidden=false; };
   g.appendChild(add); }
+  if(!libFolder&&userStories.length){ const ed=editToggle(); ed.classList.add('libedit'); g.appendChild(ed); }
   show('libScreen');
 }
 
@@ -1745,11 +1755,44 @@ function renderPractice(){
 function removeP(p){ practice=practice.filter(x=>x!==p); LS.set('srp-practice',practice); renderPractice(); badges(); }
 
 /* ---------- add a story ---------- */
+/* a heading the PDF reader turned around: "8   פרק" instead of "פרק 8" */
+const REV_HEAD=/^\s*(\d{1,3})\s+פרק\s*$/, FWD_HEAD=/^\s*פרק\s+(\d{1,3})\s*$/;
+function headNum(l){ const t=String(l).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim(); const m=t.match(REV_HEAD)||t.match(FWD_HEAD); return m?+m[1]:null; }
+const hebCount=t=>(t.match(/[א-ת]/g)||[]).length;
+/* text copied from a PDF often has one line per paragraph – short lines that each became a page of their own.
+   Join them into real paragraphs: end a paragraph at a sentence end once it has enough words. */
+function looksLineSplit(paras){ if(paras.length<40) return false; const w=paras.map(p=>p.split(/\s+/).length).sort((a,b)=>a-b); return w[Math.floor(w.length/2)]<=9; }
+function joinLines(paras){
+  const out=[]; let cur=[], n=0;
+  const flush=()=>{ if(cur.length){ out.push(cur.join(' ').replace(/\s+/g,' ').trim()); cur=[]; n=0; } };
+  paras.forEach((p,k)=>{ const nx=paras[k+1]||'';
+    cur.push(p); n+=p.split(/\s+/).length;
+    const end=/[.!?:״"]\s*$/.test(p)||/^\s*[.!?״"]/.test(nx);
+    if((n>=35&&end)||n>=70) flush(); });
+  flush(); return out.filter(p=>hebCount(p)>0||/[A-Za-z]/.test(p));
+}
+/* rebuild an uploaded book: split at every chapter heading (also backwards ones), take the chapter name from the
+   line after it, drop stray one-letter lines at chapter starts, and join PDF lines into paragraphs */
+function rebuildBook(s){
+  const chs=[]; let ch=null, last=0;
+  const open=num=>{ ch={num:num,title:'',paras:[]}; chs.push(ch); };
+  s.episodes.forEach(e=>{
+    open(null);
+    e.paras.forEach(p=>{ const h=headNum(p);
+      if(h!=null){ if(ch.paras.length||ch.title) open(h); else ch.num=h; return; }
+      if(!ch.title&&!ch.paras.length){ if(hebCount(p)<2) return; if(p.length<=40){ ch.title=p.trim(); return; } }
+      ch.paras.push(p); });
+  });
+  const eps=[];
+  chs.filter(c=>c.paras.length).forEach(c=>{ const num=c.num!=null?c.num:last+1; last=num;
+    eps.push({title:c.title||('פרק '+num),sub:'',short:'פרק '+num,paras:joinLines(c.paras).flatMap(p=>splitLongPara(p))}); });
+  return eps;
+}
 function parseStory(title,text){
   const clean=l=>l.replace(/\s*\([A-Za-z][^)]*\)/g,'').trim();
   text=stripBidi(text);
   const lines=text.split(/\n+/).map(l=>l.trim()).filter(Boolean);
-  const isHead=l=>l.length<140 && (/^(פרק|עונה)/.test(norm(l.split(/\s+/)[0])) || /^chapter\b/i.test(l) || /^[א-ת][׳']$/.test(l) || /^\d{1,3}[.)]?$/.test(l));
+  const isHead=l=>l.length<140 && (headNum(l)!=null || /^(פרק|עונה)/.test(norm(l.split(/\s+/)[0])) || /^chapter\b/i.test(l) || /^[א-ת][׳']$/.test(l) || /^\d{1,3}[.)]?$/.test(l));
   const hTitle=h=>/^(פרק|עונה|chapter)/i.test(h)?h:'פרק '+h.replace(/[.)]$/,'');
   const anyHead=lines.some(isHead);
   const eps=[]; let started=!anyHead;
@@ -1757,8 +1800,9 @@ function parseStory(title,text){
     if(isHead(l)){
       started=true;
       const ix=l.indexOf(':'); const h=ix>=0?l.slice(0,ix).trim():l; const rest=ix>=0?l.slice(ix+1).trim():'';
-      const nums=norm(h).match(/\d+/g);
-      eps.push({title:clean(rest)||clean(hTitle(h)),sub:rest?clean(hTitle(h)):'',short:'פרק '+(nums?nums[nums.length-1]:eps.length+1),paras:[]});
+      const nums=headNum(l)!=null?[String(headNum(l))]:norm(h).match(/\d+/g);
+      const hn=headNum(l);
+      eps.push({title:clean(rest)||(hn!=null?'פרק '+hn:clean(hTitle(h))),sub:rest?clean(hTitle(h)):'',short:'פרק '+(nums?nums[nums.length-1]:eps.length+1),paras:[]});
     } else if(started){
       if(!eps.length) eps.push({title:title,sub:'',short:'פרק 1',paras:[]});
       const c=clean(l); if(c) eps[eps.length-1].paras.push(c);
@@ -1773,7 +1817,11 @@ function parseStory(title,text){
       return out.map((ps,i)=>({title:'חלק '+(i+1),sub:'',short:'חלק '+(i+1),paras:ps.flatMap(p=>splitLongPara(p))}));
     }
   }
-  eps.forEach(e=>{ e.paras=e.paras.flatMap(p=>splitLongPara(p)); });
+  eps.forEach(e=>{ if(looksLineSplit(e.paras)){
+      while(e.paras.length&&hebCount(e.paras[0])<2) e.paras.shift();   // stray marks the PDF left at the chapter start
+      if(/^פרק \d+$/.test(e.title)&&e.paras.length>1&&e.paras[0].length<=40){ e.sub=''; e.title=e.paras.shift(); }   // chapter name is the line under the heading
+      e.paras=joinLines(e.paras); }
+    e.paras=e.paras.flatMap(p=>splitLongPara(p)); });
   return eps.filter(e=>e.paras.length);
 }
 $('addCancel').onclick=()=>{ $('addOverlay').hidden=true; };
@@ -2358,6 +2406,17 @@ $('pdfFile').onchange=async ev=>{
   }catch(e){ st.textContent=''; $('addErr').textContent='לא הצלחתי לקרוא את הקובץ. בדוק שיש חיבור לאינטרנט ושהקובץ תקין.'; }
 };
 
+/* one-time rebuild of books that were uploaded line by line (e.g. from a PDF): real chapters and paragraphs; progress in that book starts over */
+(function(){
+  let ch=false;
+  userStories.forEach(s=>{ if(s.fx) return; const ps=(s.episodes||[]).flatMap(e=>e.paras||[]);
+    if(!looksLineSplit(ps)){ return; }
+    try{ const eps=rebuildBook(s); if(!eps.length) return;
+      s.episodes=eps; s.fx=1; ch=true;
+      delete progress[s.id]; delete doneEps[s.id];
+    }catch(e){ console.warn('rebuild failed',e); } });
+  if(ch){ saveStories(); LS.set('srp-progress',progress); LS.set('srp-done',doneEps); }
+})();
 renderLibrary();
 </script>
 <!-- cloud sync (shared Ziviz projects Firebase): syncs every srp-* key in localStorage -->
