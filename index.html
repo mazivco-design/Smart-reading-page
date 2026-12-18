@@ -689,7 +689,7 @@ let userStories=loadStories();
   try{ if(userStories.some(s=>{ if(JSON.stringify(s).length<SHARD_MIN||(s.episodes||[]).length<2) return false;
     try{ const m=JSON.parse(localStorage.getItem(STK+s.id)||'null'); return !(m&&m.sh); }catch(e){ return true; } })) saveStories(); }catch(e){}
 })();
-const APP_VER='2026-12-11 א';   // shown at the bottom of the library, to tell which version a device is running
+const APP_VER = '2026-12-18 א';   // shown at the bottom of the library, to tell which version a device is running
 let cloudInfo='';
 (function(){ // diagnostics only: what does the cloud hold for this app?
   const go=()=>{ try{ const Z=window.ZSync; if(!Z||!Z.watchItems||go.done) return; go.done=true;
