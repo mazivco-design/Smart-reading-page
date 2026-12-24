@@ -328,6 +328,16 @@ footer.ctl{display:flex;flex-direction:column;align-items:center;gap:10px;paddin
 .mpanel .ep.locked{opacity:.5}
 .mpanel .ep.read{border-color:var(--done)}
 .mpanel .sn{width:100%;font-size:15px;font-weight:800;color:var(--muted);margin-top:4px}
+.pc-card{background:var(--paper);border:2px solid var(--line);border-radius:22px;padding:22px;max-width:760px;margin:10px auto;text-align:center}
+.pc-q{font-size:24px;font-weight:800;margin:6px 0 18px}
+.pc-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.pc-opt{display:flex;flex-direction:column;align-items:center;gap:8px;border:3px solid var(--line);border-radius:18px;padding:14px;min-width:150px;background:var(--paper)}
+.pc-opt.ok{border-color:#2e9d5b;background:#e6f6ec}.pc-opt.bad{border-color:#d0453a;background:#fde9e7}
+.pc-opt .btn{min-width:120px}
+.pc-ans{margin-top:18px;font-size:26px;line-height:1.7;font-weight:700}
+.pc-exp{margin-top:10px;font-size:19px;line-height:1.6;color:var(--muted)}
+.pc-prog{font-size:17px;color:var(--muted);font-weight:700}
+@media (prefers-color-scheme:dark){.pc-opt.ok{background:#173a26}.pc-opt.bad{background:#3d1c1a}}
 </style>
 </head>
 <body>
@@ -339,6 +349,7 @@ footer.ctl{display:flex;flex-direction:column;align-items:center;gap:10px;paddin
     <button class="btn gold" id="openShelf">המדף שלי <span class="stars" id="starsLib">⭐ 0</span></button>
     <button class="btn" id="openMap">🗺️ מפת נינג'גו</button>
     <button class="btn" id="openReport">דוח הורה</button>
+    <button class="btn" id="openPunct">🎧 איפה עוצרים?</button>
     <button class="btn warn" id="openPractice">מילים לתרגול<span class="badge" id="pBadge1">0</span></button>
   </div>
   <div class="scroll">
@@ -442,6 +453,15 @@ footer.ctl{display:flex;flex-direction:column;align-items:center;gap:10px;paddin
 </section>
 
 <!-- ============ REPORT ============ -->
+<section class="screen" id="pcScreen" hidden>
+  <div class="top">
+    <button class="btn" id="pcBack">→ ספרייה</button>
+    <h2>🎧 אֵיפֹה עוֹצְרִים?</h2>
+    <span class="pc-prog" id="pcProg"></span>
+  </div>
+  <div class="scroll" id="pcBody"></div>
+</section>
+
 <section class="screen" id="rpScreen" hidden>
   <div class="top">
     <button class="btn" id="rpBack">→ ספרייה</button>
@@ -689,7 +709,7 @@ let userStories=loadStories();
   try{ if(userStories.some(s=>{ if(JSON.stringify(s).length<SHARD_MIN||(s.episodes||[]).length<2) return false;
     try{ const m=JSON.parse(localStorage.getItem(STK+s.id)||'null'); return !(m&&m.sh); }catch(e){ return true; } })) saveStories(); }catch(e){}
 })();
-const APP_VER = '2026-12-20 ב';   // shown at the bottom of the library, to tell which version a device is running
+const APP_VER = '2026-12-24 א';   // shown at the bottom of the library, to tell which version a device is running
 let cloudInfo='';
 (function(){ // diagnostics only: what does the cloud hold for this app?
   const go=()=>{ try{ const Z=window.ZSync; if(!Z||!Z.watchItems||go.done) return; go.done=true;
@@ -1009,7 +1029,7 @@ function matches(tok,word){
 }
 
 /* ---------- UI helpers ---------- */
-function show(id){ ['mapScreen','libScreen','epScreen','rdScreen','prScreen','rpScreen','shScreen','qzScreen'].forEach(s=>$(s).hidden=(s!==id)); }
+function show(id){ ['mapScreen','libScreen','epScreen','rdScreen','prScreen','rpScreen','shScreen','qzScreen','pcScreen'].forEach(s=>$(s).hidden=(s!==id)); }
 let toastT; function toast(t){ const el=$('toast'); el.textContent=t; el.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>el.hidden=true,2600); }
 function badges(){ $('flagCount').textContent=flags.length; $('pBadge1').textContent=practice.length; $('pBadge2').textContent=practice.length; $('starsLib').textContent='⭐ '+stars; $('starsRd').textContent='⭐ '+stars; }
 function armButton(btn,label,fn){ // two-tap confirm, no system dialogs
@@ -1987,6 +2007,73 @@ function renderShelf(){
 let rpDays=LS.get('srp-rpdays',7);
 $('openReport').onclick=()=>{ stopRec(); renderReport(); show('rpScreen'); };
 $('rpBack').onclick=renderLibrary;
+/* ---------- punctuation listening game: which version sounds right? ---------- */
+const PUNCT=[
+ {ok:['רִיּוּ נִרְדַּם.','בֶּחָצֵר שִׂחֲקוּ הַנִּינְג\'וֹת.'], bad:['רִיּוּ נִרְדַּם בֶּחָצֵר.','שִׂחֲקוּ הַנִּינְג\'וֹת.'], ex:'רִיּוּ לֹא יָשַׁן בֶּחָצֵר. בֶּחָצֵר שִׂחֲקוּ הַנִּינְג\'וֹת.'},
+ {ok:['קוֹל אָכַל.','אֶת הַפִּיצָה הִשְׁאִיר לְגֵ\'יי.'], bad:['קוֹל אָכַל אֶת הַפִּיצָה.','הִשְׁאִיר לְגֵ\'יי.'], ex:'קוֹל לֹא אָכַל אֶת הַפִּיצָה. הוּא הִשְׁאִיר אוֹתָהּ לְגֵ\'יי. הָעֲצִירָה הַלֹּא נְכוֹנָה אוֹמֶרֶת אֶת הַהֵפֶךְ!'},
+ {ok:['גֵ\'יי קָפַץ.','לַמַּיִם נָפַל קַאי.'], bad:['גֵ\'יי קָפַץ לַמַּיִם.','נָפַל קַאי.'], ex:'גֵ\'יי רַק קָפַץ. מִי שֶׁנָּפַל לַמַּיִם הָיָה קַאי.'},
+ {ok:['קַאי לֹא אָכַל.','אֶת הָעוּגָה לָקַח גֵ\'יי.'], bad:['קַאי לֹא אָכַל אֶת הָעוּגָה.','לָקַח גֵ\'יי.'], ex:'גֵ\'יי לָקַח אֶת הָעוּגָה. "לָקַח גֵ\'יי" לְבַד לֹא אוֹמֵר מָה הוּא לָקַח.'},
+ {ok:['לוֹיְד לֹא פָּחַד.','מֵהַנָּחָשׁ בָּרַח זֵיין.'], bad:['לוֹיְד לֹא פָּחַד מֵהַנָּחָשׁ.','בָּרַח זֵיין.'], ex:'זֵיין בָּרַח מֵהַנָּחָשׁ. לוֹיְד פָּשׁוּט לֹא פָּחַד.'},
+ {ok:['אָרִין חִפֵּשׂ.','בְּתוֹךְ הָאַרְגָּז מָצְאָה סוֹרָה אֶת הַכֶּתֶר.'], bad:['אָרִין חִפֵּשׂ בְּתוֹךְ הָאַרְגָּז.','מָצְאָה סוֹרָה אֶת הַכֶּתֶר.'], ex:'סוֹרָה הִיא שֶׁחִפְּשָׂה בָּאַרְגָּז, וּמָצְאָה שָׁם אֶת הַכֶּתֶר.'},
+ {ok:['נְיָה צָעֲקָה.','עַל הַגַּג עָמַד נָחָשׁ.'], bad:['נְיָה צָעֲקָה עַל הַגַּג.','עָמַד נָחָשׁ.'], ex:'נְיָה לֹא עָמְדָה עַל הַגַּג. הַנָּחָשׁ עָמַד שָׁם, וְלָכֵן הִיא צָעֲקָה.'},
+ {ok:['הַנִּינְג\'וֹת בָּרְחוּ.','מֵהַמִּגְדָּל יָרְדוּ הַשְּׁלָדִים.'], bad:['הַנִּינְג\'וֹת בָּרְחוּ מֵהַמִּגְדָּל.','יָרְדוּ הַשְּׁלָדִים.'], ex:'הַשְּׁלָדִים יָרְדוּ מֵהַמִּגְדָּל, וְהַנִּינְג\'וֹת בָּרְחוּ מֵהֶם.'},
+ {ok:['סֶנְסֵי וּוּ חִכָּה.','לְיַד הַשַּׁעַר עָמְדוּ הַחֲבֵרִים.'], bad:['סֶנְסֵי וּוּ חִכָּה לְיַד הַשַּׁעַר.','עָמְדוּ הַחֲבֵרִים.'], ex:'הַחֲבֵרִים עָמְדוּ לְיַד הַשַּׁעַר. סֶנְסֵי וּוּ חִכָּה בְּמָקוֹם אַחֵר.'},
+ {ok:['פִּיקְסָל חִכְּתָה.','בַּמַּעְבָּדָה עָבַד בּוֹרְג.'], bad:['פִּיקְסָל חִכְּתָה בַּמַּעְבָּדָה.','עָבַד בּוֹרְג.'], ex:'בּוֹרְג עָבַד בַּמַּעְבָּדָה, וּפִיקְסָל חִכְּתָה לוֹ.'}
+];
+let pcI=0, pcScore=0, pcOrder=[], pcDone=false, pcTok=0;
+function pcClean(t){ return t.replace(/[^\u0590-\u05FFa-zA-Z0-9'\s]/g,' ').replace(/\s+/g,' ').trim(); }
+function pcSay(parts,btn){ // each part spoken separately, with a clear pause between them
+  if(!('speechSynthesis' in window)) return;
+  const tok=++pcTok; try{ speechSynthesis.cancel(); }catch(e){}
+  document.querySelectorAll('.pc-opt .btn').forEach(b=>b.classList.remove('on')); if(btn) btn.classList.add('on');
+  let k=0;
+  const next=()=>{
+    if(tok!==pcTok) return;
+    if(k>=parts.length){ if(btn) btn.classList.remove('on'); return; }
+    const u=new SpeechSynthesisUtterance(pcClean(parts[k++])); u.lang='he-IL'; u.rate=.8;
+    const v=heVoice(); if(v) u.voice=v;
+    let fired=false; const fin=()=>{ if(fired) return; fired=true; setTimeout(next,750); };
+    u.onend=fin; u.onerror=fin; setTimeout(fin,9000);
+    curUtt=u; try{ speechSynthesis.resume(); }catch(e){} speechSynthesis.speak(u);
+  };
+  setTimeout(next,150);
+}
+function pcStart(){ pcI=0; pcScore=0; pcRender(); show('pcScreen'); }
+function pcRender(){
+  const body=$('pcBody'); pcTok++; try{ speechSynthesis.cancel(); }catch(e){}
+  if(pcI>=PUNCT.length){
+    $('pcProg').textContent='';
+    body.innerHTML='<div class="pc-card"><div class="pc-q">סִיַּמְתָּ! 🎉</div><div class="pc-ans">'+pcScore+' מִתּוֹךְ '+PUNCT.length+' נְכוֹנוֹת</div><div class="pc-exp">כְּשֶׁיֵּשׁ נְקֻדָּה, עוֹצְרִים. כָּךְ הַמִּשְׁפָּט אוֹמֵר אֶת מָה שֶׁהוּא צָרִיךְ לוֹמַר.</div><div class="pc-row" style="margin-top:18px"><button class="btn primary" id="pcAgain">שׁוּב מֵהַהַתְחָלָה</button></div></div>';
+    $('pcAgain').onclick=pcStart; return;
+  }
+  const it=PUNCT[pcI]; pcDone=false;
+  const vers=[{k:'run',parts:[it.ok.join(' ')]},{k:'ok',parts:it.ok},{k:'bad',parts:it.bad}];
+  pcOrder=vers.map(v=>[Math.random(),v]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  $('pcProg').textContent=(pcI+1)+' / '+PUNCT.length;
+  const L=['א','ב','ג'];
+  body.innerHTML='<div class="pc-card"><div class="pc-q">שִׁמְעוּ אֶת שָׁלוֹשׁ הַגִּרְסָאוֹת. אֵיזוֹ נִשְׁמַעַת נָכוֹן?</div><div class="pc-row">'+
+    pcOrder.map((v,j)=>'<div class="pc-opt" data-j="'+j+'"><button class="btn pc-play" data-j="'+j+'">🔊 גִּרְסָה '+L[j]+'</button><button class="btn pc-pick" data-j="'+j+'">זֹאת!</button></div>').join('')+
+    '</div><div id="pcRes"></div></div>';
+  body.querySelectorAll('.pc-play').forEach(b=>b.onclick=()=>pcSay(pcOrder[+b.dataset.j].parts,b));
+  body.querySelectorAll('.pc-pick').forEach(b=>b.onclick=()=>pcPick(+b.dataset.j));
+}
+function pcPick(j){
+  if(pcDone) return; pcDone=true; pcTok++; try{ speechSynthesis.cancel(); }catch(e){}
+  const it=PUNCT[pcI], right=pcOrder[j].k==='ok';
+  if(right){ pcScore++; addStars(1); }
+  document.querySelectorAll('.pc-opt').forEach(o=>{ const k=pcOrder[+o.dataset.j].k; if(k==='ok') o.classList.add('ok'); else if(+o.dataset.j===j) o.classList.add('bad'); });
+  document.querySelectorAll('.pc-pick').forEach(b=>b.disabled=true);
+  const L=['א','ב','ג'], lab=k=>L[pcOrder.findIndex(v=>v.k===k)];
+  $('pcRes').innerHTML='<div class="pc-q" style="margin-top:18px">'+(right?'נָכוֹן! ⭐':'לֹא בְּדִיּוּק. הַנְּכוֹנָה הִיא גִּרְסָה '+lab('ok'))+'</div>'+
+    '<div class="pc-ans">'+it.ok.join(' ')+'</div>'+
+    '<div class="pc-exp">'+it.ex+'<br>גִּרְסָה '+lab('run')+' לֹא עָצְרָה בִּכְלָל, וְגִרְסָה '+lab('bad')+' עָצְרָה בַּמָּקוֹם הַלֹּא נָכוֹן.</div>'+
+    '<div class="pc-row" style="margin-top:16px"><button class="btn" id="pcHear">🔊 לִשְׁמֹעַ שׁוּב אֶת הַנְּכוֹנָה</button><button class="btn primary" id="pcNext">הַבָּא ←</button></div>';
+  $('pcHear').onclick=e=>pcSay(it.ok,e.currentTarget);
+  $('pcNext').onclick=()=>{ pcI++; pcRender(); };
+}
+$('openPunct').onclick=()=>{ stopRec(); pcStart(); };
+$('pcBack').onclick=()=>{ pcTok++; try{ speechSynthesis.cancel(); }catch(e){} renderLibrary(); };
+
 document.querySelectorAll('#rpRange .chip').forEach(c=>c.onclick=()=>{ rpDays=+c.dataset.d; LS.set('srp-rpdays',rpDays); renderReport(); });
 const pctOf=(a,b)=>b?Math.round(a/b*100):0;
 const HES=5000;  // a word that took more than 5 seconds counts as hesitation
